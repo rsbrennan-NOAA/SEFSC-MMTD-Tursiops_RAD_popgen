@@ -7,9 +7,6 @@ dat <- read.csv("metadata_FINAL.csv")
 
 dat$id <- gsub("b$", "", dat$id)
 
-dat[(dat$id %in% all_morph_ids),]
-
-
 #---------------------------------------------------------------------------------------
 # add the micro assignments from nikki:
 # basically, figure out generally if the RAD and micro assignments agree
