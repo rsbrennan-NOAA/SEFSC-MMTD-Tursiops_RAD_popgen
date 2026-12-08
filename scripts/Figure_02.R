@@ -20,9 +20,9 @@ library(grid)
 #Adapted from R functions written by Zecca, Labra and Grassi (2019).
 library(BITEV2)
 
-setwd("~/projects/Tursiops_RAD_popgen/analysis/pop_structure/treemix/fourpop/bootstrap")
+setwd("~/Documents/projects/Tursiops_RAD_popgen/analysis/pop_structure/treemix/fourpop/bootstrap")
 #folder with all TreeMix outputs from the final runs
-source("~/projects/Tursiops_RAD_popgen/scripts/TreeMix_functions.R") #path to required functions for this analysis
+source("~/Documents/projects/Tursiops_RAD_popgen/scripts/TreeMix_functions.R") #path to required functions for this analysis
 
 maxLL("fourpop_treemix_bootrep_", nt=100, uel=FALSE)
 #cfTrees("fourpop_treemix_bootrep_", nt=100, p=1, m='PH85')                        
@@ -39,290 +39,135 @@ treemix.bootstrap(in.file="fourpop_treemix_bootrep_9", #stem of TreeMix files (a
                   #pop.color.file = "col.txt",#specify colours with a tab delimited pop.color.file - first column is pop name, second the colour
                   boot.legend.location = "topleft")
 
-dev.off()
 
+# Figure 3
+library(admixtools)
+library(tidyverse)
+library(igraph)
+library(plotly)
 
-#----------------------------------------------------
-# bgc:
+graph <- read_delim("~/Documents/projects/Tursiops_RAD_popgen/analysis/pop_structure/admixtools/graph_out.txt")
 
-setwd("~/projects/Tursiops_RAD_popgen/")
+# manually plot so I have control:
+library(magrittr)
 
+edges = graph %>% as_tibble
+names(edges)[1:2] = c('V1', 'V2')
+graph = igraph::graph_from_edgelist(as.matrix(graph)[,1:2])  
+leaves = get_leafnames(graph)
+#edges = as_tibble(edges, .name_repair = ~c('V1', 'V2'))
+admixnodes = unique(edges[[2]][edges[[2]] %in% names(which(table(edges[[2]]) > 1))])
 
-# load environment
-load(file = "analysis/bgc.RData")
+pos = data.frame(names(V(graph)), igraph::layout_as_tree(graph), stringsAsFactors = F) %>%
+  set_colnames(c('node', 'x', 'y'))
+eg = graph %>% igraph::as_edgelist() %>%
+  as_tibble(.name_repair = ~c('V1', 'V2')) %>%
+  left_join(pos, by=c('V1'='node')) %>%
+  left_join(pos %>% transmute(V2=node, xend=x, yend=y), by='V2') %>%
+  mutate(type = ifelse(V2 %in% admixnodes, 'admix', 'normal')) %>% rename(name=V1, to=V2)
 
-
-
-
-
-
-
-
-#-------------------------------------------------------------------------------
-#-------------------------------------------------------------------------------
-#-------------------------------------------------------------------------------
-#-------------------------------------------------------------------------------
-# analyze the actual results
-#-------------------------------------------------------------------------------
-#-------------------------------------------------------------------------------
-#-------------------------------------------------------------------------------
-
-#--------------
-## cline plots
-#--------------
-
-o<-sz_out
-
-library(ggplot2)
-library(scales) # For alpha 
-
-# makehybrid index values
-h <- seq(0, 1, 0.01)
-
-# make empty df to store curves
-plot_data <- data.frame()
-
-# non-significant 
-nonsig <- (o$gradient[,2] <= 1)
-nonsig_center <- o$cent[nonsig,1]
-nonsig_v <- o$gradient[nonsig,1]
-nonsig_u <- log(nonsig_center/(1 - nonsig_center)) * nonsig_v
-
-# create non-sig curves df
-for (i in 1:length(nonsig_v)) {
-  phi <- (h^nonsig_v[i])/(h^nonsig_v[i] + (1 - h)^nonsig_v[i] * exp(nonsig_u[i]))
-  temp_df <- data.frame(h = h, phi = phi, 
-                        group = paste0("nonsig_", i), 
-                        type = "nonsig")
-  plot_data <- rbind(plot_data, temp_df)
+shift_subgraph_down = function(graph, coord, node, by) {
+  # returns new coords with some nodes shifted down
+  if(by <= 0) return(coord)
+  nodes = graph %>% subcomponent(node, mode = 'out') %>% names
+  coord %>% mutate(shift = name %in% nodes,
+                   shift1 = to %in% nodes,
+                   y = ifelse(shift, y-by, y),
+                   yend = ifelse(shift | shift1, yend-by, yend)) %>%
+    select(-shift, -shift1)
 }
-
-#---------
-# shallow curves
-shallow <- (o$gradient[,3] < 1)
-shallow_center <- o$cent[shallow,1]
-shallow_v <- o$gradient[shallow,1]
-shallow_u <- log(shallow_center/(1 - shallow_center)) * shallow_v
-
-for (i in 1:length(shallow_v)) {
-  phi <- (h^shallow_v[i])/(h^shallow_v[i] + (1 - h)^shallow_v[i] * exp(shallow_u[i]))
-  temp_df <- data.frame(h = h, phi = phi, 
-                        group = paste0("shallow_", i), 
-                        type = "shallow")
-  plot_data <- rbind(plot_data, temp_df)
+fix_shiftdown = function(coord, graph) {
+  adm = find_admixedges(graph) %>%
+    left_join(coord, by = c('from'='name', 'to'='to')) %>%
+    filter(yend >= y) %>% mutate(by = yend - y + 1)
+  for(i in seq_len(nrow(adm))) {
+    by = coord %>% filter(name == adm$from[i], to == adm$to[i]) %$% {yend - y + 1}
+    coord = shift_subgraph_down(graph, coord, adm$to[i], by = by)
+  }
+  coord
 }
+eg = fix_shiftdown(eg, graph)
 
-#---------------
-#  steep curves
-sig <- (o$gradient[,2] > 1)
-sig_center <- o$cent[sig,1]
-sig_v <- o$gradient[sig,1]
-sig_u <- log(sig_center/(1 - sig_center)) * sig_v
-
-for (i in 1:length(sig_v)) {
-  phi <- (h^sig_v[i])/(h^sig_v[i] + (1 - h)^sig_v[i] * exp(sig_u[i]))
-  temp_df <- data.frame(h = h, phi = phi, 
-                        group = paste0("sig_", i), 
-                        type = "sig")
-  plot_data <- rbind(plot_data, temp_df)
-}
-
-# Add diagonal line data, just for plotting
-diag_line <- data.frame(h = c(0, 1), phi = c(0, 1), group = "diagonal", 
-                        type = "diagonal")
-plot_data <- rbind(plot_data, diag_line)
-
-head(plot_data)
-# Create the plot
-p <- ggplot() +
-  # Plot the curves by type with appropriate colors and line widths
-  # We need to use aes(color = ...) to get the legend to work
-  geom_line(data = subset(plot_data, type == "nonsig"), 
-            aes(x = h, y = phi, group = group, color = "Neutral"), 
-            linewidth = 0.5, alpha = 0.5) +
-  geom_line(data = subset(plot_data, type == "shallow"), 
-            aes(x = h, y = phi, group = group, color = "Shallow"), 
-            linewidth = 1, alpha = 0.5) +
-  geom_line(data = subset(plot_data, type == "sig"), 
-            aes(x = h, y = phi, group = group, color = "Steep"), 
-            linewidth = 1, alpha = 0.5) +
-  # Add the diagonal line
-  geom_line(data = subset(plot_data, type == "diagonal"), 
-            aes(x = h, y = phi), 
-            linetype = 2, linewidth = 1, color = "black") +
-  # Set custom colors for the legend
-  scale_color_manual(name = NULL,
-                     values = c("Neutral" = "grey45", 
-                                "Shallow" = "skyblue3", 
-                                "Steep" = "firebrick3")) +
-  guides(color = guide_legend(override.aes = list(linewidth = 2, alpha=1))) +
-  # Set plot labels and limits
-  labs(x = "Hybrid index", 
-       y = "Ancestry probability") +
-  # Match the original plot limits
-  scale_x_continuous(limits = c(0, 1)) +
-  scale_y_continuous(limits = c(0, 1)) +
-  # Control theme elements to match original appearance
-  theme_classic(base_size = 12) +
-  theme(
-    
-    legend.position = "bottom",
-    
-  )
-
-p
-#
+lab = ifelse(edges$type == 'admix', paste0(round(edges$weight*100), '%'), round(edges$weight*1000))
+edges %<>% mutate(label = lab)
+eg %<>% left_join(edges %>% transmute(name=V1, to=V2, label), by=c('name', 'to')) 
 
 
-ggsave(file="figures/genomic_clines.png", p, 
-       h=6.5, w=7)
+
+internal = NULL
+nodes = eg %>% filter(to %in% leaves) %>%
+  rename(x=xend, y=yend, xend=x, yend=y) %>% transmute(name = to, x, y, xend, yend)
+pdat <- namedList(eg, nodes, internal)
 
 
-#---------------------------------------------------
-#---------------------------------------------------
-#---------------------------------------------------
-#---------------------------------------------------
-# plot gradients (V) CI and result:
+pdat[["comb"]] = bind_rows(select(pdat$nodes, name, x, y), 
+                           select(pdat$eg, name, x, y)) %>% distinct()
+layers = vector("list")
 
-# gompert was ordering by linkage group
-#sig<-1 + (o$gradient[order(snpLgSz[,1]),2] > 1)
+pdat$eg %<>% mutate(label = ifelse(type == "normal", 
+                                   "", as.character(label)))
 
-split_cols <- strsplit(colnames(genos), "_")
-# Extract the accession numbers (first element of each split)
-chroms <- sapply(split_cols, function(x) paste0(x[1], "_", x[2]))
-SNP <- colnames(genos)
-# ggplot
-plot_data <- data.frame(
-  SNP_id <- SNP,
-  CHR <- chroms,
-  SNP_number = 1:nrow(o$gradient),
-  log_gradient = log(o$gradient[,1]),
-  lower_ci = log(o$gradient[,2]),
-  upper_ci = log(o$gradient[,3])
-)
+# manuall adjust the offshore to make the intermediate physically intermediate between coastal and offshore:
 
-colnames(plot_data) <- c("SNP", "CHR", "SNP_number", "log_gradient", "lower_ci", "upper_ci")
+pdat$eg$xend[1] <- -0.5
+#pdat$eg$y[1] <- 2
+pdat$eg$yend[1] <- 1
+pdat$eg$xend[4] <- -0.5
+pdat$eg$yend[4] <- 1
+pdat$eg$xend[5] <- -1.5
+pdat$eg$x[3] <- -0.5
+pdat$eg$xend[3] <- -0.5
 
-plot_data$category <- "Neutral"
-plot_data$category[o$gradient[,2] > 1] <- "Steep"  # significant
-plot_data$category[o$gradient[,3] < 1] <- "Shallow" # shallow
+pdat$eg$y[3] <- 1
+pdat$eg$yend[3] <- 0
 
-# make a factor for CHR 
-plot_data$CHR <- factor(plot_data$CHR, levels = unique(plot_data$CHR))
+pdat$nodes$x[3] <- -1.5
+pdat$nodes$xend[3] <- -1.5
+pdat$nodes$x[2] <- -0.5
+pdat$nodes$xend[2] <- -0.5
+pdat$nodes$y[2] <- 0
+pdat$nodes$yend[2] <- 0
 
-# colors for chromosomes
-chr_colors <- rep(c("black", "grey1"), length.out = length(levels(plot_data$CHR)))
-names(chr_colors) <- levels(plot_data$CHR)
+pdat$nodes$name <- gsub("_", " ", pdat$nodes$name)
 
-# order by chr then position:
-
-
-# Split data by category
-neutral_data <- subset(plot_data, category == "Neutral")
-shallow_data <- subset(plot_data, category == "Shallow")
-steep_data <- subset(plot_data, category == "Steep")
-
-chr_bounds <- plot_data %>%
-  # We need to join with the chr_colors information
-  mutate(color = chr_colors[as.character(CHR)]) %>%
-  # Only keep chromosomes with black color
-  filter(color == "black") %>%
-  group_by(CHR) %>%
-  summarize(min_snp = min(SNP_number),
-            max_snp = max(SNP_number)) %>%
-  mutate(ymin = -Inf, ymax = Inf)
-
-# for chr labels
-chr_levels <- levels(plot_data$CHR)
-n_chrs <- length(chr_levels)
-
-# Create new chromosome labels (1:21 plus X)
-new_chr_labels <- c(as.character(1:(n_chrs-1)), "X")
-
-# Calculate midpoints for each chromosome for label placement
-chr_midpoints <- plot_data %>%
-  group_by(CHR) %>%
-  summarize(mid_pos = mean(c(min(SNP_number), max(SNP_number)))) %>%
-  arrange(match(CHR, chr_levels))  # Maintain original order
-
-# Assign new labels to the midpoints dataframe
-chr_midpoints$new_label <- new_chr_labels
-
-# Create the plot with 3 geom_point layers - one for each category
-p2 <- ggplot() +
-  geom_rect(data = chr_bounds,
-            aes(xmin = min_snp, xmax = max_snp,
-                ymin = ymin, ymax = ymax,
-                fill = CHR),
-            alpha = 1, fill="grey80") +
-  # Add points for each category with alternating chromosome colors
-  # Add confidence interval segments colored by category
-  geom_segment(data = neutral_data,
-               aes(x = SNP_number, y = lower_ci, 
-                   xend = SNP_number, yend = upper_ci),
-               color = "grey30", linewidth = 0.3) +
-  geom_segment(data = shallow_data,
-               aes(x = SNP_number, y = lower_ci, 
-                   xend = SNP_number, yend = upper_ci),
-               color = "skyblue3", linewidth = 0.3) +
-  geom_segment(data = steep_data,
-               aes(x = SNP_number, y = lower_ci, 
-                   xend = SNP_number, yend = upper_ci),
-               color = "firebrick3", linewidth = 0.3) +
-  geom_point(data = neutral_data, 
-             aes(x = SNP_number, y = log_gradient, color = CHR),
-             size = 2, shape = 21, fill="grey50", color="black") +
-  geom_point(data = shallow_data, 
-             aes(x = SNP_number, y = log_gradient),
-             size = 2.5, shape = 21, fill = "skyblue3", color="black") +
-  geom_point(data = steep_data, 
-             aes(x = SNP_number, y = log_gradient, color = CHR),
-             size = 2.5, shape = 21,fill = "firebrick3", color="black") +
-  #  geom_point(data = shallow_data, 
-  #             aes(x = SNP_number, y = log_gradient),
-  #             color = "skyblue3",
-  #             size = 3, shape = 21, stroke =2) +
-  #  geom_point(data = steep_data, 
-  #             aes(x = SNP_number, y = log_gradient),
-  #             color = "firebrick3",
-  #             size = 3, shape = 21, stroke =2) +
-  # Add horizontal line at y=0
-  geom_hline(yintercept = 0, linetype = "dashed", linewidth = 0.8) +
+admix_plot <- ggplot(pdat$eg, aes(x = x, xend = xend, y = y, yend = yend)) + 
+  ylab("")+
+  theme(panel.background = element_blank(), 
+        axis.line = element_blank(), axis.text = element_blank(), 
+        axis.ticks = element_blank(), legend.position = "none") +
+  #scale_linetype_manual(values = c("admix" = "dashed", "normal" = "solid")) +
   
-  # Set point colors for chromosomes
-  scale_color_manual(values = chr_colors, guide = "none") +  # Hide chromosome colors from legend
+  scale_fill_manual(values=c("#4782d4", "#e1526b","#61BA5C", "#E2BF3C")) +
   
-  # Add chromosome labels
-  scale_x_continuous(
-    breaks = chr_midpoints$mid_pos,
-    labels = chr_midpoints$new_label,
-    expand = c(0.01, 0.01)
-  ) +
-  
-  # Create a dummy aesthetic for the legend
-  #annotate("point", x = -Inf, y = -Inf, color = "grey30", size = 3, shape = 19) +
-  #annotate("point", x = -Inf, y = -Inf, color = "skyblue3", size = 3, shape = 19) +
-  #annotate("point", x = -Inf, y = -Inf, color = "firebrick3", size = 3, shape = 19) +
-  
-  labs(x = "Chromosome", 
-       y = "Log gradient (v)") +
-  theme_classic(base_size = 12) +
-  theme(
-    #legend.position = "bottom",
-  )
-p2
+  geom_label(data = pdat$nodes, 
+             aes_string(label = "name", 
+                        fill = "as.factor(name)"), 
+             size = 2.5,
+             nudge_y=-0.1,label.size = NA) +
+  geom_text(aes(x = (x + xend)/2, 
+                y = (y + yend)/2, 
+                label = label), size = 3, nudge_y = -0.15)+ 
+  xlab("")+
+  scale_linetype_manual(values = c(admix = 3, 
+                                   normal = 1))+
+  scale_x_continuous(expand = c(0.15,  0.15)) +
+  geom_segment(aes(linetype = as.factor(type)),
+               
+               linewidth = 0.5) +
+  geom_segment(aes(x = xend - 0.01*(xend-x), 
+                   xend = xend, 
+                   y = yend - 0.01*(yend-y), 
+                   yend = yend),
+               linetype = 1, # Force solid line for arrowheads
+               arrow = arrow(type = "closed", 
+                             length = unit(0.12, "inches"),
+                             angle = 20),
+               linewidth = 0.5)
 
-# Add manual legend
-#p2 <- p2 + guides(color = guide_legend(
-#  override.aes = list(
-#    color = c("grey30", "skyblue3", "firebrick3"),
-#    shape = c(19, 19, 19),
-#    size = c(3, 3, 3)
-#  ),
-#  labels = c("Neutral", "Shallow", "Steep")
-#))
+admix_plot 
 
-#p2
+ggsave("figures/admix_graph.pdf", h=3, w=4)
+
 
 
 # ------------------------------------------------------------------------------
@@ -330,7 +175,7 @@ p2
 # ------------------------------------------------------------------------------
 # triangle plot
 
-setwd("~/projects/Tursiops_RAD_popgen/")
+setwd("~/Documents/projects/Tursiops_RAD_popgen/")
 
 ##-------------------------------------------------------------------------------
 ##-------------------------------------------------------------------------------
@@ -342,7 +187,10 @@ library(vcfR)
 vcf <- read.vcfR( "analysis/variants/filtered.final_ids.vcf.gz", verbose = FALSE )
 vcf
 
-pops1 <- read.table("analysis/population_assignments_summary.txt", header=T)
+pops1 <- read.table("analysis/population_assignments_hybrids_summary.txt", header=T)
+head(pops1)
+
+table(pops1$newhybrids_category,pops1$sixpop)
 
 pops <- data.frame(id = pops1$indiv,
                    pop = pops1$fourpop)
@@ -370,20 +218,18 @@ hi.het1 <- hybridIndex(vcfR = diff2,
 
 
 
-pops <- read.table("analysis/population_assignments_summary.txt", header=T)
+pops <- read.table("analysis/population_assignments_hybrids_summary.txt", header=T)
 #hybs <- pops$indiv[pops$offshore_putative_hybrids == TRUE]
 
 
-pops <- read.table("analysis/population_assignments_summary.txt", header=T)
-
-pops2 <- read.table("analysis/pop_structure/newhybrids/newhybrids_posteriors.txt", header=T)
+#pops2 <- read.table("analysis/pop_structure/newhybrids/newhybrids_posteriors.txt", header=T)
 
 #hybs <- pops$indiv[pops$offshore_putative_hybrids == TRUE]
-newhybrids <- pops2[pops2$sig == "High_Confidence" & pops2$highest_category != "Pure1" & pops2$highest_category != "Pure2" ,]
+#newhybrids <- pops2[pops2$sig == "High_Confidence" & pops2$highest_category != "Pure1" & pops2$highest_category != "Pure2" ,]
 
-F2 <- newhybrids$indiv[newhybrids$highest_category == "F2"]
-Backcross2  <- newhybrids$indiv[newhybrids$highest_category == "Backcross2"]
-Backcross1 <- newhybrids$indiv[newhybrids$highest_category == "Backcross1"]
+F2 <- pops$indiv[pops$newhybrids_category == "F2"]
+Backcross2  <- pops$indiv[pops$newhybrids_category == "Backcross2"]
+Backcross1 <- pops$indiv[pops$newhybrids_category == "Backcross1"]
 
 hi.het1$pop2 <- hi.het1$pop
 hi.het1$pop2[hi.het1$id %in% F2] <- "F2"
@@ -398,8 +244,8 @@ hybsOnly <- df[which(df$pop2 == "F2" | df$pop2 == "Backcross1" | df$pop2 == "Bac
 
 
 fill_colors <- c(
-  "Coastal_Atlantic" = "#A6DDF0",
-  "Coastal_Gulf" = "#276FBF",
+  "Coastal_Atlantic" = "#4782d4",
+  "Coastal_Gulf" = "#e1526b",
   "Intermediate_Atlantic" = "#B4ED50",
   "Intermediate_Gulf" = "#2E8B57", 
   "Offshore_Atlantic" = "#FFDD33", 
@@ -419,7 +265,8 @@ t1 <- ggplot(df, aes(x = hybrid.index, y = heterozygosity)) +
              aes(x = hybrid.index, y = heterozygosity, 
                  fill = pop, 
                  shape = pop,
-                 color= pop2), 
+                 color= pop2,
+                 stroke=1.25), 
              size = 3) + 
   # Scales
   scale_fill_manual(values = fill_colors) +
@@ -448,7 +295,7 @@ t2 <- t1 + theme(legend.position = "none")
 
 
 ggsave(filename="figures/triangle_hybrids_legend.pdf",t1, w=8.0, h=3.5)
-ggsave(filename="figures/triangle_hybrids.pdf",t2, w=3.6, h=3.5)
+ggsave(filename="figures/triangle_hybrids.pdf",t2, w=4, h=3.5)
 
 
 
@@ -457,15 +304,16 @@ ggsave(filename="figures/triangle_hybrids.pdf",t2, w=3.6, h=3.5)
 #       ggarrange(plt1,p2, widths=c(0.33, 0.33,1), common.legend=T, nrow=2),
 #       h=6, w=9)
 
+library(ggpubr)
 
-plt1 <- ggarrange(t2,t2,p, common.legend=TRUE, nrow=1, labels="AUTO")
+plt1 <- ggarrange(admix_plot,t2,t2,t2, common.legend=TRUE, nrow=2, ncol=2, labels="AUTO")
 plt1
-final_plot <- ggarrange(plt1, p2, heights=c(1.7, 1), common.legend=TRUE, nrow=2, labels=c("", "D"))
-final_plot
+#final_plot <- ggarrange(plt1, p2, heights=c(1.7, 1), common.legend=TRUE, nrow=2, labels=c("", "D"))
+#final_plot
 
 # Save the final combined plot
-ggsave(filename="figures/bgc_combined.pdf",
-       final_plot,
+ggsave(filename="figures/manuscript/fig2_v5.pdf",
+       plt1,
        height=5, width=7)
 
 

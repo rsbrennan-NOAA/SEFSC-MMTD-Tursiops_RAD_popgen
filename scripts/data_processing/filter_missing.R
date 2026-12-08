@@ -15,7 +15,7 @@ dat[which(dat$F_MISS > 0.75),]
 nrow(dat[which(dat$F_MISS > 0.75),])
 # 26
 # read in metadata. remove the stranded animals
-datMeta <- read.csv("../Tursiops-NC-PopulationAssignment-RAD/Tursiops_RADseq_Metadata-original.csv")
+datMeta <- read.csv("Tursiops_RADseq_Metadata-original.csv")
 stranded <- datMeta$Lab.ID[datMeta$Source == "stranding"]
 # keep stranded in. 
 length(stranded)# 11 indivs
@@ -29,7 +29,8 @@ nrow(rmindiv)
 # 27
 
 # three strandings are removed for data quality: 4Tt883 9Tt139 9Tt143 
-# 2Tt534 is duplicated, but b gets removed for quality. 
+# 2Tt534 and 2Tt534b are duplicated, but b gets removed for quality. 
+# 3 replicates are dropped total. so from 375 total samples, 372 total indivs. 
 
 
 write.table(file="scripts/rm_missing.txt",rmindiv, col.names=F, 

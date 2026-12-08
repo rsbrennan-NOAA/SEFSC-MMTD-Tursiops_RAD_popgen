@@ -148,12 +148,6 @@ ggsave(file="figures/fst_sixpop.png", h=4, w=4)
 ggsave(file="figures/fst_sixpop.pdf", h=4, w=4)
 
 
-
-
-
-
-
-
 #----------------------------------------------------------------------------------
 #----------------------------------------------------------------------------------
 #----------------------------------------------------------------------------------
@@ -287,4 +281,104 @@ p_fst
 
 ggsave(file="figures/fst_fourpop.png", h=4, w=4)
 ggsave(file="figures/fst_fourpop.pdf", h=4, w=4)
+
+
+#--------------------------------------
+# manhattan plot:
+sample_meta <- data.frame(pop = result$fourpop)
+sample.meta(dat) <- sample_meta
+
+snp.meta(dat) <- snp.meta(dat) |>
+  mutate(across(c(CHROM, ID), \(x) str_replace_all(x, "\\.", "_")))
+sample.meta(dat) <- sample_meta
+
+my.dat <- calc_pairwise_fst(dat, facets="pop", method = "WC", boot = 1)
+
+fst_pvals <- get.snpR.stats(my.dat, facets = "pop", stats = "fst")$fst.matrix$pop$p
+dat_fst <- get.snpR.stats(my.dat, facets = "pop", stats = "fst")$fst.matrix$pop$fst
+dat_fst
+
+pairwise_fst <- get.snpR.stats(my.dat, facets = "pop", stats = "fst")$pairwise
+
+unique(pairwise_fst$comparison)
+
+plot_manhattan(pairwise_fst, "fst", facets = "comparison",
+               chr = "CHROM",
+               sample.subfacet = "Coastal_Atlantic~Offshore")$plot
+
+
+high_fst <- pairwise_fst |>
+  filter(fst > 0.75) |>
+  mutate(comparison = as.character(comparison))
+
+high_fst |>
+  count(comparison, name = "n_snps")
+
+# compare between
+snp_sets <- high_fst |>
+  distinct(comparison, ID)
+
+shared <- snp_sets |>
+  inner_join(snp_sets, by = "ID", relationship = "many-to-many") |>
+  count(comparison.x, comparison.y, name = "n_shared") |>
+  pivot_wider(names_from = comparison.y, values_from = n_shared, values_fill = 0)
+
+shared
+
+snp_info <- high_fst |>
+  select(comparison, ID, CHROM, position, fst)
+
+shared_tables <- snp_info |>
+  inner_join(snp_info, by = c("ID", "CHROM", "position"),
+             suffix = c("_1", "_2"), relationship = "many-to-many") |>
+  filter(comparison_1 < comparison_2) |>
+  arrange(CHROM, position) |>
+  mutate(pair = str_c(comparison_1, " vs ", comparison_2)) |>
+  split(~ pair)
+
+names(shared_tables)
+
+table(shared_tables[["Coastal_Atlantic~Offshore vs Coastal_Gulf~Offshore"]]$CHROM)
+table(shared_tables[["Coastal_Atlantic~Offshore vs Intermediate~Offshore"]]$CHROM)
+table(shared_tables[["Coastal_Gulf~Offshore vs Intermediate~Offshore"]]$CHROM)
+
+#   comparison.x              `Coastal_Atlantic~Offshore` `Coastal_Gulf~Offshore`
+#<chr>                                           <int>                   <int>
+#  1 Coastal_Atlantic~Offshore                         466                     206
+#2 Coastal_Gulf~Offshore                             206                     259
+#3 Intermediate~Offshore                              17                      16
+
+# NC_047048_1
+plot_manhattan(pairwise_fst, "fst", facets = "comparison",
+               chr = "CHROM",
+               chr.subfacet="NC_047034_1",
+               sample.subfacet = "Coastal_Atlantic~Offshore")$plot
+
+NC_047034_1
+
+plot_data <- pairwise_fst |>
+  filter(comparison == "Intermediate~Offshore", !is.na(fst))
+
+plot_manhattan(plot_data, "fst", facets = "comparison",
+               chr = "CHROM",
+               snp = "ID",
+               highlight = io_ids,
+               highlight_style = "color")$plot
+
+pairwise_fst |>
+  filter(comparison == "Intermediate~Offshore", is.na(fst)) |>
+  nrow()
+
+
+
+# windows:
+my.dat2 <- calc_smoothed_averages(my.dat, facets = "pop.CHROM", sigma = 200, step = 50)
+fst2 <- get.snpR.stats(my.dat2, "pop.CHROM", "pairwise.window") # fst
+
+plot_manhattan(my.dat2, "fst",
+               window = TRUE,
+               facets = "pop.CHROM",
+               chr = "CHROM",
+               sample.subfacet = "Coastal_Atlantic~Coastal_Gulf")$plot
+
 

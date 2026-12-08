@@ -196,8 +196,8 @@ filename.vcf.gz = paste0(filename, ".vcf.gz")
 # run this the first time only
 SeqArray::seqVCF2GDS(vcf.fn = filename.vcf.gz, out.fn = filename.gds, storage.option="ZIP_RA")
 
-#gdsin = SeqArray::seqOpen(filename.gds)
-#SeqArray::seqClose(filename.gds)
+gdsin = SeqArray::seqOpen(filename.gds)
+SeqArray::seqClose(filename.gds)
 
 print(paste0("The number of SAMPLES in data: ", length(c(SeqArray::seqGetData(gdsin, "sample.id")))))
 # [1] "The number of SAMPLES in data: 345"
@@ -384,132 +384,32 @@ p3
 p_out1 <- ggarrange(p2, p3, ncol = 2, nrow = 1, labels=c("C", "D"), 
                     common.legend = T, legend = "none",
                     widths = c(0.5, 0.5))
-# add in morphology:
-
-merged_micro_morph_PCA_unique <- read.csv("analysis/micro_morph_PCA_plotting.csv")
-
-none_data <- merged_micro_morph_PCA_unique[is.na(merged_micro_morph_PCA_unique$ClumppK4.0.50.cutoff), ]
-other_data <- merged_micro_morph_PCA_unique[!(is.na(merged_micro_morph_PCA_unique$ClumppK4.0.50.cutoff)), ]
-table(other_data$ClumppK4.0.50.cutoff)
-#  1  2  3  4 
-# 19  7 46  9 
-
-fill_colors <- c(
-  "Coastal\nAtlantic" = "#4782d4",
-  "Coastal\nGulf" = "#e1526b",
-  "Intermediate\nAtlantic" = "#B4ED50",
-  "Intermediate\nGulf" = "#2E8B57", 
-  "Offshore\nAtlantic" = "#FFDD33", 
-  "Offshore\nGulf" = "#C49E45"
-)
-none_data$group <- "5"  
-dat <- read.csv("metadata_FINAL.csv")
-
-
-other_data$region <- "Atlantic"
-other_data$region[other_data$Long < -81] <- "Gulf"
-other_data$fourpop <- NA
-other_data$fourpop[other_data$ClumppK4.0.50.cutoff =="1"] <- "Offshore"
-other_data$fourpop[other_data$ClumppK4.0.50.cutoff =="2"] <- "Coastal_Gulf"
-other_data$fourpop[other_data$ClumppK4.0.50.cutoff =="3"] <- "Coastal_Atlantic"
-other_data$fourpop[other_data$ClumppK4.0.50.cutoff =="4"] <- "Intermediate"
-
-other_data$sixpop <- paste(other_data$fourpop, other_data$region, sep= "_")
-
-table(other_data$sixpop)
-
-other_data$sixpop <- gsub("Coastal_Atlantic_Atlantic", "Coastal_Atlantic",other_data$sixpop)
-other_data$sixpop <- gsub("Coastal_Gulf_Gulf", "Coastal_Gulf",other_data$sixpop)
-other_data <- other_data[order(other_data$sixpop == "Coastal_Gulf"), ]
-
-none_data$sixpop <- NA
-
-none_data2 <- none_data |> 
-  rename(region = group) 
-
-allout <- rbind(other_data, none_data2)
-
-allout  <- allout |> 
-  rename(microsatellite_population = fourpop) 
-
-# add collection date and lat long
-
-morph <- read.csv("analysis/morphology_list.txt", sep=" ", header=T)
-
-allout <- morph |> 
-  select(Field_id, Collection_date, Lat, Long, Sex) |> 
-  right_join(allout, by = c("Field_id" = "morph_Field_ID"))
-
-write.table(allout, file="analysis/micro_morph_toShare2.txt", quote = F, row.names = F, sep="\t")
-
-other_data  <- other_data |> 
-  rename(PC1 = PC1_morphology, PC2 = PC2_morphology)
-other_data[other_data$sixpop == "Intermediate_Gulf",]
-
-none_data <- none_data|> 
-  rename(PC1 = PC1_morphology, PC2 = PC2_morphology)
-
-# flip the x axis so it corresponds to genetics pca
-
-none_data$PC1 <- none_data$PC1*-1
-other_data$PC1 <- other_data$PC1*-1
-
-p_m_sixpop <- ggplot() +
-  geom_point(data = none_data, aes(x=PC1, y=PC2, fill=group, shape=group), color="grey",size = 3) +
-  geom_point(data = other_data, aes(x=PC1, y=PC2, fill=sixpop, shape=sixpop),color="black",size = 3) +
-  #geom_point(data=pccoord_subset_CG, aes(x=PC1, y=PC2, shape=RAD_fourpop, fill=RAD_fourpop, size="RADseq"),
-  #           color="black", shape=21, fill="#e1526b") +
-  #geom_point(data=pccoord_subset_CA, aes(x=PC1, y=PC2, shape=RAD_fourpop, fill=RAD_fourpop, size="RADseq"),
-  #           color="black", shape=21, fill="#4782d4") +
-  scale_fill_manual(values = c( "Coastal_Atlantic" = "#4782d4", "Coastal_Gulf" = "#e1526b", 
-                                "Intermediate_Atlantic" = "#B4ED50", "Intermediate_Gulf" = "#2E8B57", 
-                                "Offshore_Atlantic" = "#FFDD33",
-                                "5" = "grey"),
-                    labels = c("Coastal_Atlantic" = "Coastal Atlantic", "Coastal_Gulf" = "Coastal Gulf", 
-                               "Intermediate_Atlantic" = "Intermediate Atlantic", "Intermediate_Gulf" = "Intermediate Gulf", 
-                               "Offshore_Atlantic" = "Offshore Atlantic",
-                               "5" = "Not genotyped"),
-                    breaks = c("Coastal_Atlantic", "Coastal_Gulf", "Intermediate_Atlantic", "Intermediate_Gulf",
-                               "Offshore_Atlantic", "5"),
-                    name = "Genotype group") +
-  
-  scale_shape_manual(values=c("Coastal_Atlantic"=21, "Coastal_Gulf"=21, 
-                              "Intermediate_Atlantic" = 22, "Intermediate_Gulf" = 22, 
-                              "Offshore_Atlantic" = 24,
-                              "5"=16),
-                     labels = c("Coastal_Atlantic" = "Coastal Atlantic", "Coastal_Gulf" = "Coastal Gulf", 
-                                "Intermediate_Atlantic" = "Intermediate Atlantic", "Intermediate_Gulf" = "Intermediate Gulf", 
-                                "Offshore_Atlantic" = "Offshore Atlantic",
-                                "5" = "Not genotyped"),                    
-                     breaks = c("Coastal_Atlantic", "Coastal_Gulf", "Intermediate_Atlantic", "Intermediate_Gulf",
-                                "Offshore_Atlantic", "5"),
-                     name = "Genotype group") +
-  #scale_size_manual(values = c("microsatellite" = 3, "RADseq" = 6),
-  #                  name = "Genotype method") +
-  theme_classic() +
-  guides(fill = guide_legend(override.aes = list(shape = c(21,21,22,22,24,16))),
-         shape = guide_legend(override.aes = list(fill = c("#4782d4", "#e1526b","#B4ED50", "#2E8B57", "#FFDD33", "grey"),
-                                                  size=4)),
-         size = guide_legend(override.aes = list(fill = "black", color = "black", shape = 21)))+
-  scale_y_continuous(labels = function(x) sprintf("%.2f", x))
-
-p_m_sixpop
 
 
 # now merge
-p_no_legend <- p_m_sixpop + theme(legend.position = "none")
-
 p1_no_legend <- p1 + theme(legend.position = "none")
 
 #p_out1 <- ggarrange(p2, p3, ncol = 2, nrow = 1, labels=c("C", "D"), 
 #                    common.legend = T, legend = "none",
 #                    widths = c(0.5, 0.5))
 
-p_out1 <- ggarrange(p3,p_no_legend, ncol = 2, nrow = 1, 
-                    labels=c("C", "D"), 
+leg <- p2 |>
+  get_legend()
+
+p_out1 <- ggarrange(
+  p3, leg,
+  ncol = 2,
+  nrow = 1,
+  labels = c("C", ""),
+  legend = "none",
+  widths = c(0.75, 0.25)
+)
+
+p_out1 <- ggarrange(p3,leg, ncol = 2, nrow = 1, 
+                    labels=c("C", ""), 
                     legend = "none",
                     heights = c(0.5, 0.5),
-                    widths = c(0.6, 0.4))
+                    widths = c(0.71, 0.29))
 
 p_combine1 <- ggarrange(p1_no_legend, p2,
                      labels=c("A", "B"),
@@ -521,7 +421,7 @@ p_combine <- ggarrange(p_combine1,p_out1, nrow=2, labels=c("", "", ""), common.l
                    heights = c(0.5, 0.5))
 p_combine
 
-ggsave(filename="figures/Fig_01-v4.pdf", p_combine, h=135, w=170, units= "mm")
-ggsave(filename="figures/Fig_01-v4.png", p_combine, h=5, w=7)
+ggsave(filename="figures/Fig_01-v5.pdf", p_combine, h=135, w=170, units= "mm")
+ggsave(filename="figures/Fig_01-v5.png", p_combine, h=5, w=7)
 
 

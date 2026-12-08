@@ -297,3 +297,39 @@ ggsave("figures/manuscript/map_micros_facet.png", p1_facet, h=9, w=7)
 
 
 write.table(df, file="microsat_forUpload.csv", row.names = F, quote = F,sep=",")
+
+wrong_coastal <- df |>
+  filter(
+    lat >= 26,
+    (sixpop == "Coastal_Atlantic" & lon < -82) |
+      (sixpop == "Coastal_Gulf" & lon > -81.5)
+  )
+
+df |>
+  filter(
+    lat >= 26,
+    (sixpop == "Coastal_Atlantic" & lon < -82) |
+      (sixpop == "Coastal_Gulf" & lon > -81.5)
+  ) |>
+  ggplot() +
+  geom_sf(data = world, fill = "grey90", color = "grey70") +
+  geom_sf(data = usa, fill = NA, color = "grey70") +
+  geom_point(
+    aes(x = Long, y = Lat, fill = sixpop, shape = sixpop),
+    size = 2.5,
+    alpha = 1,
+    color = "black"
+  ) +
+  facet_wrap(~sixpop, nrow = 2) +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    legend.position = "top",
+    legend.title = element_blank()
+  ) +
+  xlab("Longitude") +
+  ylab("Latitude") +
+  scale_shape_manual(values = c("Coastal_Atlantic" = 21, "Coastal_Gulf" = 21)) +
+  scale_fill_manual(values = c("Coastal_Atlantic" = "#4782d4", "Coastal_Gulf" = "#e1526b")) +
+  coord_sf(xlim = c(-100, -62), ylim = c(23, 45), expand = FALSE) +
+  annotation_scale()
