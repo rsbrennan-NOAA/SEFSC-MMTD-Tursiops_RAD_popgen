@@ -15,7 +15,7 @@ dat[which(dat$F_MISS > 0.75),]
 nrow(dat[which(dat$F_MISS > 0.75),])
 # 26
 # read in metadata. remove the stranded animals
-datMeta <- read.csv("Tursiops_RADseq_Metadata-original.csv")
+datMeta <- read.csv("Tursiops_RADseq_Metadata_new.csv")
 stranded <- datMeta$Lab.ID[datMeta$Source == "stranding"]
 # keep stranded in. 
 length(stranded)# 11 indivs
