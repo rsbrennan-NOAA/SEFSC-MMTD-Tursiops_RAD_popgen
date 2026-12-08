@@ -14,7 +14,6 @@ dat <- read.csv("metadata_FINAL.csv")
 
 dat$id <- gsub("b$", "", dat$id)
 
-dat[(dat$id %in% all_morph_ids),]
 micro_data <- read.csv("analysis/RADseqMicroData_n343_2025_NEW-RAD&MicroStructureData_n343.csv")
 # 343 indivs
 

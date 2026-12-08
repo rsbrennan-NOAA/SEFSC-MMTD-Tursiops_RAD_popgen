@@ -6,7 +6,7 @@ library(SNPRelate)
 library(SeqArray)
 library(stringr)
 
-pops <- read.csv("metadata_FINAL.csv")
+pops <- read.csv("Tursiops_RADseq_Metadata_new.csv")
 nrow(pops)
 filename = "analysis/variants/filtered.final_ids_LDthin"
 filename.gds = paste0(filename, ".gds")
