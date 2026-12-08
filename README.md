@@ -23,6 +23,9 @@ Map with population assignments, from population structure analyses below: `map_
 - Admixture: `admixture.sh` + `admixture.R`
 - DAPC: `dapc.R`
 - Fst: `fst.R`
+- PCA: `pca.R`
+- Isolation by distance: `ibd.R`
+
 
 ### outgroup
 
@@ -60,7 +63,9 @@ Fig. 4: `Figure_04.R`
 
 #### Supplemental figures
 
-Still need to add where/how these are generated.  
+- Compare microsatellite and genomic assignments: `link_micros_RAD.R`
+- Map and depth distributions of microsatellite-assigned individuals: `microsats_map_depth.R`
+
 
 ---
 
