@@ -66,6 +66,21 @@ Fig. 4: `Figure_04.R`
 - Compare microsatellite and genomic assignments: `link_micros_RAD.R`
 - Map and depth distributions of microsatellite-assigned individuals: `microsats_map_depth.R`
 
+- Fig. S1: `map_populations.R`
+- Fig. S2, `admixture.R`
+- Fig. S3, `admixture_subset.sh`, `admixture.R`
+- Fig. S4, `dapc.R` 
+- Fig. S5, `fst.R` 
+- Fig. S6, `diversity.R`
+- Fig. S7,  `admixtools.R`
+- Fig. S8, `treemix.md`
+- Fig. S9, `newhybrids.R`
+- Fig. S10, `Figure_04.R`
+- Fig. S11, `bgc.R`
+- Fig. S12, `microsats_map_depth.R`
+- Fig. S13, `ibd.R`
+- Fig. S14, `microsats_map_depth.R` *(confirm)*
+
 
 ---
 
